@@ -1,0 +1,19 @@
+services:
+  conecta-bot:
+    build: .
+    container_name: conecta-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8098:8098"
+    volumes:
+      - ./data:/app/data
+      - ./context_conecta:/app/context_conecta:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8098/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

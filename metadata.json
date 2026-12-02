@@ -1,0 +1,6 @@
+{
+  "name": "Conecta.Bot — Painel Visual e de Controle Operacional",
+  "description": "Painel visual, de observabilidade e controle operacional para o ecossistema Conecta.Bot com leitura de contexto Markdown, fluxogramas navegáveis, triagem de incidentes AGY/GLPI, aprovações de mudanças e auditoria TASY x LDAP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
