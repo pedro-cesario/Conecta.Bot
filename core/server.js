@@ -90,17 +90,32 @@ app.get('/health', (_req, res) => {
 });
 
 function panelIncidentId(incident) {
+  const env = incident.environment === 'HOMOLOGAÇÃO' ? 'HML' : 'PRD';
+  const botId = String(incident.botId || '').trim();
+  const ref = String(incident.reference || '').trim();
+  if (botId && ref && !botId.includes(':') && !ref.includes(':')) {
+    return `${env}:${botId}:${ref}`;
+  }
   return Buffer.from(JSON.stringify({
-    environment: incident.environment === 'HOMOLOGAÇÃO' ? 'HML' : 'PRD',
-    botId: String(incident.botId || ''),
-    reference: String(incident.reference || ''),
+    environment: env,
+    botId,
+    reference: ref,
     fingerprint: String(incident.fingerprint || '')
   })).toString('base64url');
 }
 
 function parsePanelIncidentId(id) {
+  const raw = String(id || '').trim();
+  if (/^(PRD|HML):[^:]+:.+$/.test(raw)) {
+    const [environment, botId, ...rest] = raw.split(':');
+    return {
+      environment,
+      botId,
+      reference: rest.join(':'),
+    };
+  }
   try {
-    const parsed = JSON.parse(Buffer.from(String(id || ''), 'base64url').toString('utf8'));
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
     if (!parsed?.botId || !['PRD', 'HML'].includes(parsed?.environment)) return null;
     return parsed;
   } catch (_) {
