@@ -45,7 +45,7 @@ export default function App() {
   const [statusData, setStatusData] = useState<any>(null);
   const [servicesData, setServicesData] = useState<any>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
-  const [selectedIncidentId, setSelectedIncidentId] = useState<string>('INC-2026-0142');
+  const [selectedIncidentId, setSelectedIncidentId] = useState<string>('');
   const [approvals, setApprovals] = useState<ApprovalRecord[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEventRecord[]>([]);
   const [flows, setFlows] = useState<OperationalFlowSpec[]>([]);
@@ -332,27 +332,12 @@ export default function App() {
 
         {/* Zone 3: Primary Action */}
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() =>
-              setModalConfig({
-                mode: 'SIMULATE',
-                title: 'Simular Runbook Homologado (Ambiente 3006)',
-                actionName: 'Simulação Preventiva de Reconciliação TASY x LDAP',
-                environment: 'HOMOLOGAÇÃO (3006)',
-                glpiTicket: 'GLPI-2026-8841',
-                runbook: 'RB-LDAP-RECONCILE-01',
-                impact:
-                  'Execução dry-run no Conecta Homologação (http://192.168.4.20:3006). Nenhuma alteração em Produção (3001).',
-                rollback: 'rb-ldap-restore --snapshot-id=SNAP-GLPI-8841 --env=hml',
-                contextDocPath: 'ajustes/2026-12-02-reconciliacao-tasy-ldap.md',
-                apiEndpointAvailable: true,
-              })
-            }
+          <a
+            href="/atendimento/"
             className="bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
           >
-            Simular em 3006
-          </button>
+            Abrir atendimento
+          </a>
         </div>
       </header>
 
@@ -489,7 +474,7 @@ export default function App() {
                       Visão Geral Operacional — Conecta.Bot
                     </h1>
                     <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                      Saúde dos serviços Conecta (3001 Produção e 3006 Homologação), incidentes abertos no GLPI, pareceres AGY e aprovações pendentes.
+                      Monitoramento do Conecta, chamados GLPI que o bot está tratando e aprovações do fluxo técnico.
                     </p>
                   </div>
                   <div className="flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -504,7 +489,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActivePage('services')}
-                    className="border border-slate-200 bg-white p-4 text-left hover:border-blue-500 transition-colors dark:border-slate-800 dark:bg-[#111827]"
+                    className="rounded-xl bg-white/85 p-4 text-left shadow-sm transition-colors hover:bg-white dark:bg-[#111827]/85 dark:hover:bg-[#111827]"
                   >
                     <div className="text-xs text-slate-500 dark:text-slate-400">
                       Saúde dos Serviços
@@ -520,48 +505,48 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActivePage('incidents')}
-                    className="border border-slate-200 bg-white p-4 text-left hover:border-blue-500 transition-colors dark:border-slate-800 dark:bg-[#111827]"
+                    className="rounded-xl bg-white/85 p-4 text-left shadow-sm transition-colors hover:bg-white dark:bg-[#111827]/85 dark:hover:bg-[#111827]"
                   >
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Incidentes Abertos (Agrupados)
+                      Chamados em atendimento
                     </div>
                     <div className="mt-1 font-display text-2xl font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                      {statusData?.metrics?.openIncidentsCount ?? 2} abertos
+                      {statusData?.metrics?.botTicketsInProgress ?? 0} ativos
                     </div>
                     <div className="mt-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      44 ocorrências correlacionadas no GLPI
+                      {statusData?.metrics?.botTicketsTotal ?? 0} chamados vinculados ao bot
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setActivePage('approvals')}
-                    className="border border-slate-200 bg-white p-4 text-left hover:border-blue-500 transition-colors dark:border-slate-800 dark:bg-[#111827]"
+                    className="rounded-xl bg-white/85 p-4 text-left shadow-sm transition-colors hover:bg-white dark:bg-[#111827]/85 dark:hover:bg-[#111827]"
                   >
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Aprovações Humanas Pendentes
+                      Chamados pendentes
                     </div>
                     <div className="mt-1 font-display text-2xl font-bold text-blue-600 dark:text-blue-400 tabular-nums">
-                      {statusData?.metrics?.pendingApprovalsCount ?? 2} pendentes
+                      {statusData?.metrics?.botTicketsPending ?? 0} pendentes
                     </div>
                     <div className="mt-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      1 Homologação (3006) · 1 Produção (3001)
+                      Aguardando etapa ou aprovação do fluxo
                     </div>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setActivePage('knowledge')}
-                    className="border border-slate-200 bg-white p-4 text-left hover:border-blue-500 transition-colors dark:border-slate-800 dark:bg-[#111827]"
+                    onClick={() => setActivePage('incidents')}
+                    className="rounded-xl bg-white/85 p-4 text-left shadow-sm transition-colors hover:bg-white dark:bg-[#111827]/85 dark:hover:bg-[#111827]"
                   >
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      Base Markdown (`context_conecta`)
+                      Chamados resolvidos
                     </div>
                     <div className="mt-1 font-display text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
-                      {statusData?.metrics?.indexedMarkdownCount ?? 5} docs
+                      {statusData?.metrics?.botTicketsResolved ?? 0} resolvidos
                     </div>
                     <div className="mt-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                      SHA-256 verificado · Somente leitura
+                      Solução registrada e encerramento pelo bot
                     </div>
                   </button>
                 </div>
@@ -569,14 +554,14 @@ export default function App() {
                 {/* Split Row: Active Incidents & Pending Approvals */}
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                   {/* Left 7 cols: Active Incidents Summary */}
-                  <div className="border border-slate-200 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-[#111827]">
+                  <div className="rounded-xl bg-white/85 p-5 shadow-sm lg:col-span-7 dark:bg-[#111827]/85">
                     <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
                       <div>
                         <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          Incidentes Recentes e Pareceres AGY
+                          Incidentes do monitoramento e pareceres AGY
                         </h2>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          Fonte de verdade: Bot Atual · Chamados GLPI vinculados
+                          Fonte: monitoramento do Conecta · Chamado GLPI apenas quando efetivamente aberto
                         </p>
                       </div>
                       <button
@@ -593,7 +578,7 @@ export default function App() {
                       {incidents.map((inc) => (
                         <div
                           key={inc.id}
-                          className="border border-slate-200 p-3.5 dark:border-slate-800"
+                          className="border-b border-slate-100 py-3.5 first:pt-0 last:border-b-0 dark:border-slate-800/70"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2 font-mono">
@@ -602,7 +587,7 @@ export default function App() {
                               </span>
                               <span>·</span>
                               <span className="text-blue-600 dark:text-blue-400">
-                                {inc.glpiTicket}
+                                {inc.glpiTicket === 'Não aberto' ? 'Sem chamado GLPI' : inc.glpiTicket}
                               </span>
                               <span>·</span>
                               <span>{inc.environment}</span>
@@ -666,7 +651,7 @@ export default function App() {
 
                   {/* Right 5 cols: Pending Approvals & Known Environments */}
                   <div className="space-y-6 lg:col-span-5">
-                    <div className="border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#111827]">
+                    <div className="rounded-xl bg-white/85 p-5 shadow-sm dark:bg-[#111827]/85">
                       <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
                         <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                           Fila de Aprovação Humana
@@ -684,7 +669,7 @@ export default function App() {
                         {approvals.map((apr) => (
                           <div
                             key={apr.id}
-                            className="border border-slate-200 p-3 text-xs dark:border-slate-800"
+                            className="border-b border-slate-100 py-3 last:border-b-0 dark:border-slate-800/70"
                           >
                             <div className="flex items-center justify-between font-mono text-[11px] text-slate-500">
                               <span>
@@ -704,7 +689,7 @@ export default function App() {
                     </div>
 
                     {/* Section 4 Known Environments Table */}
-                    <div className="border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#111827]">
+                    <div className="rounded-xl bg-white/85 p-5 shadow-sm dark:bg-[#111827]/85">
                       <h2 className="mb-3 font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                         Ambientes Conhecidos (Seção 4 do Contrato)
                       </h2>

@@ -27,7 +27,9 @@ RUN npm install --omit=dev
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/backend ./backend
+COPY --from=builder /app/core ./core
 COPY --from=builder /app/context_conecta ./context_conecta
+COPY --from=builder /app/runtime ./runtime
 RUN mkdir -p /app/data
 
 EXPOSE 8098
@@ -35,4 +37,4 @@ EXPOSE 8098
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
   CMD wget --spider -q http://localhost:8098/health || exit 1
 
-CMD ["node", "backend/server.js"]
+CMD ["node", "runtime/supervisor.mjs"]

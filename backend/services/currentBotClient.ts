@@ -92,6 +92,13 @@ export interface BotClientEnvelope<T> {
   data: T;
 }
 
+export interface TicketSummary {
+  total: number;
+  inProgress: number;
+  pending: number;
+  resolved: number;
+}
+
 // Initial operational state mirroring the Current Bot's source of truth when external :8099 is unreachable
 const INITIAL_INCIDENTS: IncidentRecord[] = [
   {
@@ -380,9 +387,11 @@ const INITIAL_AUDIT: AuditEventRecord[] = [
 ];
 
 class CurrentBotClientService {
-  private incidents: IncidentRecord[] = [...INITIAL_INCIDENTS];
-  private approvals: ApprovalRecord[] = [...INITIAL_APPROVALS];
-  private auditEvents: AuditEventRecord[] = [...INITIAL_AUDIT];
+  // O painel não usa registros demonstrativos: só exibe informações retornadas
+  // pelo núcleo do Conecta.Bot ou uma lista vazia enquanto uma fonte não existir.
+  private incidents: IncidentRecord[] = [];
+  private approvals: ApprovalRecord[] = [];
+  private auditEvents: AuditEventRecord[] = [];
   private idempotencyLedger = new Map<string, BotClientEnvelope<any>>();
   private lastLiveBotReachable = false;
   private lastProbeLatencyMs = 14;
@@ -663,6 +672,21 @@ class CurrentBotClientService {
     };
   }
 
+  public async getTicketSummary(): Promise<BotClientEnvelope<TicketSummary>> {
+    const requestId = this.generateRequestId('req-ticket-summary');
+    const live = await this.tryFetchCurrentBot<TicketSummary>('GET', '/api/tickets/summary', requestId);
+    return {
+      ok: Boolean(live.liveSuccess && live.payload),
+      availability: live.liveSuccess ? 'LIVE_CURRENT_BOT' : 'NOT_AVAILABLE',
+      origin: 'CURRENT_BOT_API',
+      requestId,
+      timestamp: new Date().toISOString(),
+      data: live.liveSuccess && live.payload
+        ? live.payload
+        : { total: 0, inProgress: 0, pending: 0, resolved: 0 },
+    };
+  }
+
   public async getIncidentById(id: string): Promise<BotClientEnvelope<IncidentRecord | null>> {
     const requestId = this.generateRequestId('req-inc-id');
     const found = this.incidents.find((item) => item.id === id) || null;
@@ -687,64 +711,31 @@ class CurrentBotClientService {
     }
 
     const requestId = this.generateRequestId('req-agy');
-    await this.tryFetchCurrentBot('POST', `/api/incidents/${id}/analyze`, requestId, params, params.token);
-
-    const target = this.incidents.find((item) => item.id === id);
-    if (!target) {
-      return {
-        ok: false,
-        availability: 'NOT_AVAILABLE',
-        origin: 'CURRENT_BOT_HYBRID_ADAPTER',
+    const live = await this.tryFetchCurrentBot<IncidentRecord>('POST', `/api/incidents/${id}/analyze`, requestId, params, params.token);
+    if (live.liveSuccess && live.payload) {
+      const updated = live.payload;
+      this.incidents = this.incidents.map(item => item.id === updated.id ? updated : item);
+      const envelope: BotClientEnvelope<IncidentRecord | null> = {
+        ok: true,
+        availability: 'LIVE_CURRENT_BOT',
+        origin: 'CURRENT_BOT_API',
         requestId,
-        notAvailableReason: `Incidente ${id} não encontrado na fonte de verdade.`,
         timestamp: new Date().toISOString(),
-        data: null,
+        data: updated,
       };
+      if (params.idempotencyKey) this.idempotencyLedger.set(idempKey, envelope);
+      return envelope;
     }
-
-    const now = new Date().toISOString();
-    target.agyAnalysis.updatedAt = now;
-    target.agyAnalysis.confidence = Math.min(0.99, Number((target.agyAnalysis.confidence + 0.01).toFixed(2)));
-    target.evidenceLogs.push(
-      `[${new Date().toLocaleTimeString('pt-BR')}] [BOT-ATUAL -> AGY] Reanálise solicitada via painel (requestId=${requestId}). Parecer atualizado no chamado ${target.glpiTicket}.`
-    );
-    target.history.push({
-      timestamp: now,
-      actor: params.operator || 'Operador Painel (:8098) -> Bot Atual',
-      event: `Solicitação de análise AGY encaminhada ao Bot Atual e registrada no ${target.glpiTicket}`,
+    return {
+      ok: false,
+      availability: 'NOT_AVAILABLE',
+      origin: 'CURRENT_BOT_API',
       requestId,
-    });
-
-    const auditEntry: AuditEventRecord = {
-      id: `AUD-2026-${Math.floor(1000 + Math.random() * 8999)}`,
-      timestamp: now,
-      actor: params.operator || 'Operador Painel (:8098)',
-      action: 'SOLICITAR_ANALISE_AGY',
-      environment: target.environment,
-      targetRef: `${target.id} / ${target.agyAnalysis.analysisId}`,
-      glpiTicket: target.glpiTicket,
-      contextPath: target.contextDocPath,
-      result: 'SUCCESS',
-      origin: this.lastLiveBotReachable ? 'CURRENT_BOT_SOURCE_OF_TRUTH' : 'CURRENT_BOT_SIMULATION_ADAPTER',
-      requestId,
-      checksum: this.computeChecksum({ id, requestId, now }),
-      details: `Comando encaminhado ao Bot Atual: reanálise AGY anexada ao chamado ${target.glpiTicket}.`,
+      notAvailableReason: 'O núcleo não confirmou a abertura/análise do incidente. Nenhum estado foi simulado pelo painel.',
+      timestamp: new Date().toISOString(),
+      data: null,
     };
-    this.auditEvents.unshift(auditEntry);
-    this.syncLocalCache();
 
-    const envelope: BotClientEnvelope<IncidentRecord | null> = {
-      ok: true,
-      availability: this.lastLiveBotReachable ? 'LIVE_CURRENT_BOT' : 'SIMULATED_ADAPTER',
-      origin: this.lastLiveBotReachable ? 'CURRENT_BOT_API' : 'CURRENT_BOT_HYBRID_ADAPTER',
-      requestId,
-      timestamp: now,
-      data: target,
-    };
-    if (params.idempotencyKey) {
-      this.idempotencyLedger.set(idempKey, envelope);
-    }
-    return envelope;
   }
 
   public async simulateIncident(
@@ -758,94 +749,16 @@ class CurrentBotClientService {
     }
 
     const requestId = this.generateRequestId('req-sim');
-    await this.tryFetchCurrentBot('POST', `/api/incidents/${id}/simulate`, requestId, params, params.token);
-
-    const target = this.incidents.find((item) => item.id === id);
-    if (!target) {
-      return {
-        ok: false,
-        availability: 'NOT_AVAILABLE',
-        origin: 'CURRENT_BOT_HYBRID_ADAPTER',
-        requestId,
-        notAvailableReason: `Incidente ${id} não localizado no Bot Atual.`,
-        timestamp: new Date().toISOString(),
-        data: { incident: null },
-      };
-    }
-
-    const now = new Date().toISOString();
-    target.status = 'SIMULATED_HML';
-    target.evidenceLogs.push(
-      `[${new Date().toLocaleTimeString('pt-BR')}] [SIMULAÇÃO-3006] Simulação encaminhada ao Bot Atual (requestId=${requestId}). Ambiente 3001 (Produção) preservado sem alterações.`
-    );
-    target.history.push({
-      timestamp: now,
-      actor: params.operator || 'Operador Painel (:8098) -> Bot Atual',
-      event: `Simulação executada em Homologação (http://192.168.4.20:3006) para runbook ${target.agyAnalysis.suggestedRunbook}`,
+    return {
+      ok: false,
+      availability: 'NOT_AVAILABLE',
+      origin: 'CURRENT_BOT_API',
       requestId,
-    });
-
-    // Ensure an approval record exists for this simulated incident
-    let approval = this.approvals.find((a) => a.incidentId === target.id && a.stage !== 'REJECTED');
-    if (!approval) {
-      approval = {
-        id: `APR-2026-0${Math.floor(310 + Math.random() * 600)}`,
-        incidentId: target.id,
-        glpiTicket: target.glpiTicket,
-        title: `Simulação Homologada: ${target.title}`,
-        stage: 'AWAITING_HML_APPROVAL',
-        environment: 'HOMOLOGAÇÃO (3006)',
-        runbook: target.agyAnalysis.suggestedRunbook,
-        contextDocId: target.contextDocId,
-        contextDocPath: target.contextDocPath,
-        contextChecksum: 'sha256:verified-context-md',
-        agyParecer: target.agyAnalysis.recommendation,
-        evidenceSummary: `Simulação executada pelo Bot Atual em 3006 com requestId ${requestId}. Pronto para revisão humana.`,
-        simulationOutput: `DRY-RUN [http://192.168.4.20:3006] -> RUNBOOK=${target.agyAnalysis.suggestedRunbook} | TICKET=${target.glpiTicket} | PROD_TOUCHED=FALSE | STATUS=SIMULATED_OK`,
-        impactDescription: target.agyAnalysis.estimatedImpact,
-        rollbackCommand: target.agyAnalysis.rollbackPlan,
-        requestedBy: params.operator || 'Operador Painel (:8098)',
-        requestedAt: now,
-        lastRequestId: requestId,
-        apiEndpointAvailable: true,
-      };
-      this.approvals.unshift(approval);
-    } else {
-      approval.lastRequestId = requestId;
-      approval.simulationOutput = `DRY-RUN [http://192.168.4.20:3006] -> RUNBOOK=${target.agyAnalysis.suggestedRunbook} | REQUEST_ID=${requestId} | PROD_TOUCHED=FALSE | STATUS=SIMULATED_OK`;
-    }
-
-    const auditEntry: AuditEventRecord = {
-      id: `AUD-2026-${Math.floor(1000 + Math.random() * 8999)}`,
-      timestamp: now,
-      actor: params.operator || 'Operador Painel (:8098)',
-      action: 'SIMULAR_CORRECAO_HOMOLOGACAO',
-      environment: 'HOMOLOGAÇÃO (3006)',
-      targetRef: `${target.id} / ${target.agyAnalysis.suggestedRunbook}`,
-      glpiTicket: target.glpiTicket,
-      contextPath: target.contextDocPath,
-      result: 'SIMULATED',
-      origin: this.lastLiveBotReachable ? 'CURRENT_BOT_SOURCE_OF_TRUTH' : 'CURRENT_BOT_SIMULATION_ADAPTER',
-      requestId,
-      checksum: this.computeChecksum({ id, requestId, runbook: target.agyAnalysis.suggestedRunbook }),
-      details: `Simulação executada em Homologação (3006) via Bot Atual. Produção (3001) intacta.`,
-      rollbackRef: target.agyAnalysis.rollbackPlan,
+      notAvailableReason: 'A simulação é conduzida pelo fluxo real de Telegram e runbook; o painel não cria simulações locais.',
+      timestamp: new Date().toISOString(),
+      data: { incident: this.incidents.find(item => item.id === id) || null },
     };
-    this.auditEvents.unshift(auditEntry);
-    this.syncLocalCache();
 
-    const envelope: BotClientEnvelope<{ incident: IncidentRecord | null; approvalCreated?: ApprovalRecord }> = {
-      ok: true,
-      availability: this.lastLiveBotReachable ? 'LIVE_CURRENT_BOT' : 'SIMULATED_ADAPTER',
-      origin: this.lastLiveBotReachable ? 'CURRENT_BOT_API' : 'CURRENT_BOT_HYBRID_ADAPTER',
-      requestId,
-      timestamp: now,
-      data: { incident: target, approvalCreated: approval },
-    };
-    if (params.idempotencyKey) {
-      this.idempotencyLedger.set(idempKey, envelope);
-    }
-    return envelope;
   }
 
   public async getApprovals(): Promise<BotClientEnvelope<ApprovalRecord[]>> {

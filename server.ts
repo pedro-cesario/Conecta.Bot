@@ -11,6 +11,7 @@ import { panelDb } from './backend/db/database.ts';
 async function startServer() {
   const app = express();
   const env = getEnvConfig();
+  const coreUrl = process.env.CORE_INTERNAL_URL || env.currentBotUrl || 'http://127.0.0.1:8099';
 
   // In AI Studio preview container we must listen on port 3000; in standalone Docker deployment we also support BOT_PORT (8098)
   const primaryPort = Number(process.env.PORT || 3000);
@@ -48,6 +49,54 @@ async function startServer() {
 
   // Mount all /api/* routes (Section 10)
   app.use('/api', apiRouter);
+
+  // O painel é a entrada pública do serviço. Estas rotas preservam as funções
+  // do núcleo incorporado (chat, anexos e callbacks internos) sem reimplementar
+  // GLPI, AGY, Telegram, n8n, TASY ou LDAP no painel visual.
+  const relayCoreRequest = async (req: express.Request, res: express.Response) => {
+    try {
+      const target = `${coreUrl}${req.originalUrl}`;
+      const headers: Record<string, string> = {};
+      for (const [key, value] of Object.entries(req.headers)) {
+        if (!value || ['host', 'content-length', 'connection'].includes(key.toLowerCase())) continue;
+        headers[key] = Array.isArray(value) ? value.join(',') : value;
+      }
+
+      const requestInit: RequestInit & { duplex?: 'half' } = {
+        method: req.method,
+        headers,
+      };
+      if (!['GET', 'HEAD'].includes(req.method)) {
+        const contentType = String(req.headers['content-type'] || '');
+        if (contentType.includes('application/json')) {
+          requestInit.body = JSON.stringify(req.body || {});
+          requestInit.headers = { ...headers, 'content-type': 'application/json' };
+        } else {
+          requestInit.body = req as unknown as BodyInit;
+          requestInit.duplex = 'half';
+        }
+      }
+
+      const upstream = await fetch(target, requestInit);
+      const contentType = upstream.headers.get('content-type');
+      if (contentType) res.setHeader('content-type', contentType);
+      res.status(upstream.status).send(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      res.status(502).json({
+        success: false,
+        message: `Núcleo do bot indisponível: ${error instanceof Error ? error.message : 'erro de comunicação'}`,
+      });
+    }
+  };
+
+  app.all(['/api/chat', '/api/session', '/api/bot-status', '/api/intents', '/api/upload'], relayCoreRequest);
+  app.all('/api/internal/*', relayCoreRequest);
+
+  const corePublicPath = path.resolve(process.cwd(), 'core', 'public');
+  const coreUploadsPath = path.resolve(process.cwd(), 'core', 'uploads');
+  app.get(/^\/atendimento$/, (_req, res) => res.redirect('/atendimento/'));
+  app.use('/atendimento', express.static(corePublicPath, { maxAge: 0, etag: false }));
+  app.use('/uploads', express.static(coreUploadsPath, { maxAge: 0, etag: false }));
 
   const distPath = path.resolve(process.cwd(), 'dist');
   const isProdBuildPresent = process.env.NODE_ENV === 'production' && fs.existsSync(distPath);

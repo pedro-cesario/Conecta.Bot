@@ -17,6 +17,16 @@ O **Conecta.Bot (`:8098`)** atua exclusivamente como **camada visual e de contro
 - Ler as `Notes` (`CD_PERFIL` e `PERFIS`) e reconciliar grupos gerenciados no **LDAP**;
 - Executar runbooks homologados e registrar evidências.
 
+## Migração do núcleo para o serviço :8098
+
+Na implantação integrada, o núcleo que antes era publicado em `:8099` é iniciado dentro do mesmo container do `conecta-bot`, em `127.0.0.1:8099`. A porta `8099` não é publicada pelo novo container. O painel e o atendimento passam a estar no endereço oficial `:8098`:
+
+- painel operacional: `/`;
+- atendimento/chat legado com todas as integrações existentes: `/atendimento/`;
+- rotas de chat e callbacks internos: `/api/chat`, `/api/upload`, `/api/internal/*`.
+
+O container antigo `suporte-ia-chat` permanece ativo durante a validação. Ele só deve ser parado após confirmação de paridade funcional do novo serviço, incluindo abertura e atualização de chamado, AGY, Telegram, homologação, produção e fechamento.
+
 ```mermaid
 flowchart LR
   U[Usuário] --> F[Frontend Conecta.Bot]

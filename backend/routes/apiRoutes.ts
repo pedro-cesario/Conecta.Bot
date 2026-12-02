@@ -24,6 +24,7 @@ apiRouter.get('/status', async (_req: Request, res: Response) => {
   const env = getEnvConfig();
   const servicesEnvelope = await currentBotClient.getServicesHealth();
   const incidentsEnvelope = await listIncidentsView();
+  const ticketsEnvelope = await currentBotClient.getTicketSummary();
   const approvalsEnvelope = await currentBotClient.getApprovals();
   const auditEnvelope = await getAuditView();
   const contextFiles = scanContextFiles();
@@ -114,6 +115,10 @@ apiRouter.get('/status', async (_req: Request, res: Response) => {
     metrics: {
       openIncidentsCount: incidentsEnvelope.data.filter((i) => i.status !== 'RESOLVED').length,
       totalIncidentsCount: incidentsEnvelope.data.length,
+      botTicketsTotal: ticketsEnvelope.data.total,
+      botTicketsInProgress: ticketsEnvelope.data.inProgress,
+      botTicketsPending: ticketsEnvelope.data.pending,
+      botTicketsResolved: ticketsEnvelope.data.resolved,
       pendingApprovalsCount: approvalsEnvelope.data.filter(
         (a) => a.stage === 'AWAITING_HML_APPROVAL' || a.stage === 'AWAITING_PROD_APPROVAL'
       ).length,

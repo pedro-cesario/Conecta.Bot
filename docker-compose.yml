@@ -5,11 +5,18 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+      - path: ${CORE_SECRETS_ENV:-/opt/suporte-ia-chat/.env}
+        required: false
+    environment:
+      PORT: "8098"
+      BOT_PORT: "8098"
+      CORE_PORT: "8099"
+      CURRENT_BOT_URL: "http://127.0.0.1:8099"
     ports:
       - "8098:8098"
     volumes:
       - ./data:/app/data
-      - ./context_conecta:/app/context_conecta:ro
+      - ${CONTEXT_HOST_PATH:-./context_conecta}:/app/context_conecta:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
@@ -17,3 +24,17 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    networks:
+      - default
+      - conecta-backend
+
+networks:
+  default:
+    name: conecta-bot-network
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.254.252.0/24
+  conecta-backend:
+    external: true
+    name: ${CONECTA_BACKEND_NETWORK:-conecta_heal_11_default}
